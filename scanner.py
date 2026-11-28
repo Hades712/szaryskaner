@@ -38,9 +38,12 @@ USER_AGENT = (
     "(KHTML, like Gecko) Chrome/130.0 Safari/537.36"
 )
 
-# Modele Gemini próbowane po kolei (pierwszy działający zostaje użyty).
-GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"]
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+# Modele Gemini: lista pobierana z API (dostępne dla danego klucza), z zapasową listą stałą.
+GEMINI_FALLBACK_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"]
+GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
+GEMINI_URL = GEMINI_BASE + "/models/{model}:generateContent"
+_MODEL_CACHE: dict[str, list[str]] = {}
+_PREFERRED: dict[str, str] = {}
 
 STATUS_CASINO = "Nielegalny hazard"
 STATUS_OK = "Brak nielegalnego hazardu"
@@ -229,8 +232,45 @@ def _parse_ai_json(raw: str) -> dict:
     return data
 
 
+def _model_rank(name: str) -> tuple:
+    n = name.lower()
+    bad = any(x in n for x in ("image", "tts", "audio", "live", "embedding", "vision", "robotics", "computer", "veo", "imagen", "learnlm", "gemma"))
+    return (
+        bad,
+        "flash" not in n,          # najpierw szybkie modele flash
+        "lite" in n,               # potem lite
+        "preview" in n or "exp" in n,
+        "latest" not in n,
+        n,
+    )
+
+
+def list_gemini_models(api_key: str) -> list[str]:
+    """Pobiera modele dostępne dla klucza, które obsługują generateContent."""
+    if api_key in _MODEL_CACHE:
+        return _MODEL_CACHE[api_key]
+    models: list[str] = []
+    try:
+        r = requests.get(f"{GEMINI_BASE}/models", params={"key": api_key, "pageSize": 200}, timeout=15)
+        if r.ok:
+            for m in r.json().get("models", []):
+                if "generateContent" in m.get("supportedGenerationMethods", []):
+                    models.append(m.get("name", "").replace("models/", ""))
+    except Exception:
+        pass
+    models = [m for m in sorted(set(models), key=_model_rank) if not _model_rank(m)[0]]
+    ordered = models[:6] + [m for m in GEMINI_FALLBACK_MODELS if m not in models]
+    _MODEL_CACHE[api_key] = ordered
+    return ordered
+
+
 def ask_gemini(final_url: str, text: str, api_key: str, model_hint: str | None = None) -> dict:
-    """Wysyła stronę do Gemini. Przy niepoprawnym JSON ponawia raz."""
+    """Wysyła stronę do Gemini.
+
+    Kolejność: model, który ostatnio zadziałał, potem modele dostępne dla klucza.
+    Przy przeciążeniu (429/5xx) lub braku modelu od razu próbuje następnego.
+    Przy niepoprawnym JSON ponawia raz ten sam model.
+    """
     snippet = text[:MAX_TEXT_CHARS]
     user_msg = f"Adres: {final_url}\n<tresc_strony>{snippet}</tresc_strony>"
     body = {
@@ -238,34 +278,43 @@ def ask_gemini(final_url: str, text: str, api_key: str, model_hint: str | None =
         "contents": [{"role": "user", "parts": [{"text": user_msg}]}],
         "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
     }
-    models = [model_hint] + GEMINI_MODELS if model_hint else GEMINI_MODELS
-    last_error: Exception | None = None
-    for model in models:
+    candidates = list_gemini_models(api_key)
+    first = model_hint or _PREFERRED.get(api_key)
+    if first:
+        candidates = [first] + [m for m in candidates if m != first]
+
+    errors: list[str] = []
+    for model in candidates[:6]:
         for attempt in range(2):
             try:
-                r = requests.post(
-                    GEMINI_URL.format(model=model),
-                    params={"key": api_key},
-                    json=body,
-                    timeout=40,
-                )
-                if r.status_code == 404:
-                    raise LookupError(f"model {model} niedostępny")
-                if r.status_code == 429:
-                    time.sleep(5)
-                    raise RuntimeError("limit zapytań (429)")
-                r.raise_for_status()
+                r = requests.post(GEMINI_URL.format(model=model), params={"key": api_key}, json=body, timeout=25)
+            except requests.RequestException as e:
+                errors.append(f"{model}: {type(e).__name__}")
+                break
+            if r.status_code in (400, 401, 403):
+                msg = ""
+                try:
+                    msg = r.json().get("error", {}).get("message", "")[:120]
+                except Exception:
+                    pass
+                if "API key" in msg or r.status_code in (401, 403):
+                    raise RuntimeError(f"Klucz Gemini odrzucony ({r.status_code}): {msg}")
+                errors.append(f"{model}: {r.status_code}")
+                break
+            if r.status_code == 404 or r.status_code == 429 or r.status_code >= 500:
+                errors.append(f"{model}: {r.status_code}")
+                time.sleep(0.5)
+                break  # następny model
+            try:
                 parts = r.json()["candidates"][0]["content"]["parts"]
                 data = _parse_ai_json("".join(p.get("text", "") for p in parts))
                 data["model"] = model
+                _PREFERRED[api_key] = model
                 return data
-            except LookupError as e:
-                last_error = last_error or e
-                break  # spróbuj następnego modelu
-            except Exception as e:  # błąd JSON lub sieci: jedna ponowna próba
-                last_error = e
-                continue
-    raise RuntimeError(f"Ocena AI nie powiodła się: {last_error}")
+            except Exception as e:
+                errors.append(f"{model}: zła odpowiedź ({type(e).__name__})")
+                continue  # jedna ponowna próba tego samego modelu
+    raise RuntimeError("Ocena AI nie powiodła się (" + "; ".join(errors[-4:]) + ")")
 
 
 # ---------- jeden adres, cała droga ----------

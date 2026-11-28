@@ -280,10 +280,15 @@ if st.session_state.get("results"):
     )
     df["decyzja_analityka"] = edited["decyzja_analityka"].values
 
-    with st.expander("Szczegóły przekierowań"):
+    with st.expander("Szczegóły: przekierowania i uzasadnienia"):
         for _, r in df.iterrows():
             chain = r["przekierowania"] or "brak przekierowań"
-            st.markdown(f"**{r['adres_startowy']}**  \n{chain} → {r['adres_koncowy'] or 'nie ustalono'}")
+            st.markdown(
+                f"**{r['adres_startowy']}**  \n"
+                f"Droga: {chain} → {r['adres_koncowy'] or 'nie ustalono'}  \n"
+                f"Wynik: {r['status']} ({r['pewnosc'] or 'brak'}), {r['czas_s']} s  \n"
+                f"{r['uzasadnienie']}"
+            )
 
     csv = df.to_csv(index=False, sep=";").encode("utf-8-sig")
     st.download_button(
