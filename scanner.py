@@ -284,6 +284,22 @@ def ask_gemini(final_url: str, text: str, api_key: str, model_hint: str | None =
         candidates = [first] + [m for m in candidates if m != first]
 
     errors: list[str] = []
+    for round_no in range(2):
+        result = _try_models(candidates, body, api_key, errors)
+        if result is not None:
+            return result
+        # Wszystkie modele przeciążone lub limit zapytań: krótka przerwa i jeszcze jedna runda.
+        if round_no == 0 and any((": 429" in e) or (": 503" in e) for e in errors):
+            time.sleep(12)
+            preferred = _PREFERRED.get(api_key)
+            if preferred:
+                candidates = [preferred] + [m for m in candidates if m != preferred]
+            continue
+        break
+    raise RuntimeError("Ocena AI nie powiodła się (" + "; ".join(errors[-4:]) + ")")
+
+
+def _try_models(candidates: list[str], body: dict, api_key: str, errors: list[str]) -> dict | None:
     for model in candidates[:6]:
         for attempt in range(2):
             try:
@@ -314,7 +330,7 @@ def ask_gemini(final_url: str, text: str, api_key: str, model_hint: str | None =
             except Exception as e:
                 errors.append(f"{model}: zła odpowiedź ({type(e).__name__})")
                 continue  # jedna ponowna próba tego samego modelu
-    raise RuntimeError("Ocena AI nie powiodła się (" + "; ".join(errors[-4:]) + ")")
+    return None
 
 
 # ---------- jeden adres, cała droga ----------
