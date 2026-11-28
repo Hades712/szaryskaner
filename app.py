@@ -2,6 +2,7 @@
 
 Uruchomienie lokalne:  streamlit run app.py
 """
+import base64
 import os
 import time
 from datetime import datetime
@@ -21,6 +22,8 @@ LOGO_SVG = f"""<svg width="44" height="44" viewBox="0 0 44 44" xmlns="http://www
 <circle cx="20" cy="20" r="7" fill="none" stroke="#FFFFFF" stroke-width="2.6"/>
 <line x1="25" y1="25" x2="31" y2="31" stroke="{RED}" stroke-width="3.2" stroke-linecap="round"/>
 </svg>"""
+
+LOGO_B64 = base64.b64encode(LOGO_SVG.encode("utf-8")).decode("ascii")
 
 st.markdown(
     f"""
@@ -73,6 +76,8 @@ div.stButton > button[kind="primary"], [data-testid="stBaseButton-primary"] {{ b
 div.stButton > button[kind="primary"]:hover, [data-testid="stBaseButton-primary"]:hover {{ background: #24467A; border-color: #24467A; color: #fff; }}
 [data-testid="stDownloadButton"] button {{ border-radius: 10px; font-weight: 600; border: 1px solid {NAVY}; color: {NAVY}; background: #fff; }}
 textarea, input {{ border-radius: 10px !important; }}
+[data-testid="stAlert"], [data-testid="stAlertContainer"] {{ background: #EAF0F8 !important; color: {NAVY} !important; border-radius: 10px; }}
+[data-testid="stAlert"] p, [data-testid="stAlertContainer"] p {{ color: {NAVY} !important; }}
 </style>
 """,
     unsafe_allow_html=True,
@@ -100,7 +105,7 @@ HAS_BOT = sc.playwright_available()
 st.markdown(
     f"""
 <div class="ss-header">
-  {LOGO_SVG}
+  <img src="data:image/svg+xml;base64,{LOGO_B64}" width="48" height="48" alt="SzarySkaner logo" style="flex:0 0 48px"/>
   <div>
     <h1>SzarySkaner</h1>
     <p>Sprawdza, dokąd naprawdę prowadzą podejrzane linki, i z pomocą AI ocenia, czy to nielegalne kasyno albo jego promocja.</p>
