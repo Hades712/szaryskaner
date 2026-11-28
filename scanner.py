@@ -20,6 +20,16 @@ BASE_DIR = Path(__file__).parent
 KNOWLEDGE_BASE = (BASE_DIR / "baza_wiedzy.md").read_text(encoding="utf-8")
 
 MF_WARNING_HOST = "hazard.mf.gov.pl"
+
+
+def _load_legal_domains(kb: str) -> set[str]:
+    m = re.search(r"<legalne_domeny>(.*?)</legalne_domeny>", kb, re.S)
+    if not m:
+        return set()
+    return {d.lower() for d in re.findall(r"[a-z0-9.-]+\.pl", m.group(1), re.I)}
+
+
+LEGAL_DOMAINS = _load_legal_domains(KNOWLEDGE_BASE)
 MAX_TEXT_CHARS = 1500
 MAX_HOPS = 6
 TIMEOUT_S = 15
@@ -70,6 +80,15 @@ def normalize_url(raw: str) -> str:
 
 def host_of(url: str) -> str:
     return (urlparse(url).hostname or "").lower()
+
+
+def legal_domain_of(url: str) -> str | None:
+    """Zwraca domenę z wykazu MF, jeśli adres do niej należy (także subdomeny, np. www.)."""
+    h = host_of(url)
+    for d in LEGAL_DOMAINS:
+        if h == d or h.endswith("." + d):
+            return d
+    return None
 
 
 def is_mf_warning(url: str) -> bool:
@@ -255,6 +274,17 @@ def scan_url(url: str, api_key: str | None, mode: str = "online", pasted_text: s
              headless: bool = False) -> ScanResult:
     start = time.time()
     res = ScanResult(adres_startowy=url, tryb=mode)
+
+    # Zasada 2: o legalności decyduje domena z wykazu MF (stała reguła, bez AI).
+    legal = legal_domain_of(url)
+    if legal and mode != "tekst":
+        res.adres_koncowy = url
+        res.status = STATUS_OK
+        res.pewnosc = "wysoka"
+        res.uzasadnienie = f"Domena {legal} jest w wykazie legalnych podmiotów Ministerstwa Finansów."
+        res.czas_s = round(time.time() - start, 1)
+        return res
+
     try:
         if mode == "tekst":
             final_url, chain, text = url, [], re.sub(r"\s+", " ", pasted_text or "")
@@ -274,6 +304,14 @@ def scan_url(url: str, api_key: str | None, mode: str = "online", pasted_text: s
     if is_mf_warning(final_url):
         res.status = STATUS_BLOCKED
         res.uzasadnienie = "Adres prowadzi na stronę ostrzegawczą Ministerstwa Finansów."
+        res.czas_s = round(time.time() - start, 1)
+        return res
+
+    legal = legal_domain_of(final_url)
+    if legal:
+        res.status = STATUS_OK
+        res.pewnosc = "wysoka"
+        res.uzasadnienie = f"Strona końcowa należy do domeny {legal} z wykazu legalnych podmiotów Ministerstwa Finansów."
         res.czas_s = round(time.time() - start, 1)
         return res
 

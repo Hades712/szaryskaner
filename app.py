@@ -75,7 +75,11 @@ div.stButton > button[kind="primary"], [data-testid="stBaseButton-primary"] {{ b
   font-weight: 600; padding: .55rem 1.4rem; border-radius: 10px; }}
 div.stButton > button[kind="primary"]:hover, [data-testid="stBaseButton-primary"]:hover {{ background: #24467A; border-color: #24467A; color: #fff; }}
 [data-testid="stDownloadButton"] button {{ border-radius: 10px; font-weight: 600; border: 1px solid {NAVY}; color: {NAVY}; background: #fff; }}
-textarea, input {{ border-radius: 10px !important; }}
+textarea, input {{ border-radius: 10px !important; background: #FFFFFF !important; color: {TEXT} !important; border: 1px solid #D5DAE1 !important; }}
+[data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] label, label p {{ color: {TEXT} !important; }}
+[data-testid="stFileUploaderDropzone"] {{ background: {GRAY_BG} !important; border: 1px dashed #C9D0DB !important; border-radius: 10px; }}
+[data-testid="stFileUploaderDropzone"] * {{ color: #4B5563 !important; }}
+div.stButton > button[kind="primary"]:disabled, [data-testid="stBaseButton-primary"]:disabled {{ background: #C9D0DB !important; border-color: #C9D0DB !important; color: #FFFFFF !important; }}
 [data-testid="stAlert"], [data-testid="stAlertContainer"] {{ background: #EAF0F8 !important; color: {NAVY} !important; border-radius: 10px; }}
 [data-testid="stAlert"] p, [data-testid="stAlertContainer"] p {{ color: {NAVY} !important; }}
 </style>
