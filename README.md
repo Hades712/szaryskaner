@@ -32,6 +32,8 @@ Aplikacja zespołu Muminki na kurs „Generatywna sztuczna inteligencja dla Mene
 
 Klucza API nigdy nie wpisuj do plików wrzucanych na GitHub.
 
+Zapasowe klucze: darmowy plan Gemini ma limit zapytań. W Secrets można dodać klucze z innych kont Google (`GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`); aplikacja przełączy się na nie, gdy pierwszy klucz wyczerpie limit. Ten sam adres z tą samą treścią jest zapamiętywany i nie zużywa limitu ponownie (do restartu aplikacji).
+
 ## Uruchomienie lokalne (Mac)
 
 ```bash

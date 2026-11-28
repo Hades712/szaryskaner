@@ -88,21 +88,27 @@ div.stButton > button[kind="primary"]:disabled, [data-testid="stBaseButton-prima
 )
 
 
-def get_api_key() -> str | None:
-    try:
-        key = st.secrets.get("GEMINI_API_KEY")
-        if key:
-            return key
-    except Exception:
-        pass
-    return os.environ.get("GEMINI_API_KEY")
+def get_api_keys() -> list[str]:
+    """Główny klucz i opcjonalne zapasowe (GEMINI_API_KEY_2, GEMINI_API_KEY_3) z innych kont Google."""
+    keys = []
+    for name in ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3"):
+        val = None
+        try:
+            val = st.secrets.get(name)
+        except Exception:
+            pass
+        val = val or os.environ.get(name)
+        if val and val not in keys:
+            keys.append(val)
+    return keys
 
 
 def step(num: int, title: str) -> None:
     st.markdown(f'<div class="ss-step"><div class="num">{num}</div><div class="t">{title}</div></div>', unsafe_allow_html=True)
 
 
-API_KEY = get_api_key()
+API_KEYS = get_api_keys()
+API_KEY = API_KEYS if API_KEYS else None
 HAS_BOT = sc.playwright_available()
 
 # ---------- nagłówek ----------
@@ -145,7 +151,7 @@ with st.sidebar:
         headless = not st.checkbox("Pokazuj okno przeglądarki", value=True)
 
     st.markdown('<div class="ss-side-title" style="margin-top:22px">Status</div>', unsafe_allow_html=True)
-    pill = '<span class="ss-pill ok">Klucz Gemini: aktywny</span>' if API_KEY else '<span class="ss-pill no">Klucz Gemini: brak</span>'
+    pill = (f'<span class="ss-pill ok">Klucz Gemini: aktywny' + (f" (+{len(API_KEYS) - 1} zapasowy)" if len(API_KEYS) > 1 else "") + '</span>') if API_KEY else '<span class="ss-pill no">Klucz Gemini: brak</span>'
     st.markdown(pill, unsafe_allow_html=True)
 
     st.markdown('<div class="ss-side-title" style="margin-top:22px">Jak to działa</div>', unsafe_allow_html=True)

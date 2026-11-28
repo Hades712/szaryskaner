@@ -4,6 +4,7 @@ Moduł nie zależy od Streamlit, więc można go testować osobno.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import time
@@ -43,6 +44,7 @@ GEMINI_FALLBACK_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "ge
 GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
 GEMINI_URL = GEMINI_BASE + "/models/{model}:generateContent"
 _MODEL_CACHE: dict[str, list[str]] = {}
+_RESULT_CACHE: dict[tuple, dict] = {}
 _PREFERRED: dict[str, str] = {}
 
 STATUS_CASINO = "Nielegalny hazard"
@@ -264,39 +266,49 @@ def list_gemini_models(api_key: str) -> list[str]:
     return ordered
 
 
-def ask_gemini(final_url: str, text: str, api_key: str, model_hint: str | None = None) -> dict:
+def ask_gemini(final_url: str, text: str, api_key, model_hint: str | None = None) -> dict:
     """Wysyła stronę do Gemini.
 
-    Kolejność: model, który ostatnio zadziałał, potem modele dostępne dla klucza.
-    Przy przeciążeniu (429/5xx) lub braku modelu od razu próbuje następnego.
-    Przy niepoprawnym JSON ponawia raz ten sam model.
+    api_key może być jednym kluczem albo listą kluczy (zapasowe klucze z innych kont).
+    Ten sam adres z tą samą treścią jest brany z pamięci i nie zużywa limitu.
+    Kolejność modeli: ostatnio działający, potem dostępne dla klucza.
+    Przy przeciążeniu (429/5xx) lub braku modelu od razu próbuje następnego,
+    a gdy wszystkie modele są niedostępne: krótka przerwa, potem kolejny klucz.
     """
+    keys = [k for k in ([api_key] if isinstance(api_key, str) else list(api_key or [])) if k]
+    if not keys:
+        raise RuntimeError("Brak klucza Gemini API")
     snippet = text[:MAX_TEXT_CHARS]
+    cache_key = (final_url, hashlib.sha256(snippet.encode("utf-8")).hexdigest())
+    if cache_key in _RESULT_CACHE:
+        return dict(_RESULT_CACHE[cache_key], cached=True)
+
     user_msg = f"Adres: {final_url}\n<tresc_strony>{snippet}</tresc_strony>"
     body = {
         "system_instruction": {"parts": [{"text": SYSTEM_PROMPT + "\n\nBAZA WIEDZY\n" + KNOWLEDGE_BASE}]},
         "contents": [{"role": "user", "parts": [{"text": user_msg}]}],
         "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
     }
-    candidates = list_gemini_models(api_key)
-    first = model_hint or _PREFERRED.get(api_key)
-    if first:
-        candidates = [first] + [m for m in candidates if m != first]
-
     errors: list[str] = []
-    for round_no in range(2):
-        result = _try_models(candidates, body, api_key, errors)
-        if result is not None:
-            return result
-        # Wszystkie modele przeciążone lub limit zapytań: krótka przerwa i jeszcze jedna runda.
-        if round_no == 0 and any((": 429" in e) or (": 503" in e) for e in errors):
-            time.sleep(12)
-            preferred = _PREFERRED.get(api_key)
-            if preferred:
-                candidates = [preferred] + [m for m in candidates if m != preferred]
-            continue
-        break
-    raise RuntimeError("Ocena AI nie powiodła się (" + "; ".join(errors[-4:]) + ")")
+    for key_no, key in enumerate(keys, 1):
+        candidates = list_gemini_models(key)
+        first = model_hint or _PREFERRED.get(key)
+        if first:
+            candidates = [first] + [m for m in candidates if m != first]
+        for round_no in range(2):
+            result = _try_models(candidates, body, key, errors)
+            if result is not None:
+                _RESULT_CACHE[cache_key] = result
+                return result
+            limited = any((": 429" in e) or (": 503" in e) for e in errors)
+            if round_no == 0 and limited and key_no == len(keys):
+                time.sleep(12)  # ostatni klucz: krótka przerwa i jeszcze jedna runda
+                preferred = _PREFERRED.get(key)
+                if preferred:
+                    candidates = [preferred] + [m for m in candidates if m != preferred]
+                continue
+            break  # następny klucz
+    raise RuntimeError("Ocena AI nie powiodła się, prawdopodobnie limit darmowego planu Gemini (" + "; ".join(errors[-4:]) + ")")
 
 
 def _try_models(candidates: list[str], body: dict, api_key: str, errors: list[str]) -> dict | None:
