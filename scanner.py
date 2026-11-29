@@ -261,7 +261,15 @@ def list_gemini_models(api_key: str) -> list[str]:
     except Exception:
         pass
     models = [m for m in sorted(set(models), key=_model_rank) if not _model_rank(m)[0]]
-    ordered = models[:6] + [m for m in GEMINI_FALLBACK_MODELS if m not in models]
+    # Każdy model ma osobny darmowy limit, więc mieszamy zwykłe modele flash z wersjami lite:
+    # gdy limit zwykłych się skończy, lite zwykle nadal odpowiada.
+    full = [m for m in models if "flash" in m.lower() and "lite" not in m.lower()]
+    lite = [m for m in models if "flash" in m.lower() and "lite" in m.lower()]
+    rest = [m for m in models if "flash" not in m.lower()]
+    ordered = []
+    for m in full[:4] + lite[:4] + GEMINI_FALLBACK_MODELS + rest[:2]:
+        if m not in ordered:
+            ordered.append(m)
     _MODEL_CACHE[api_key] = ordered
     return ordered
 
@@ -308,11 +316,33 @@ def ask_gemini(final_url: str, text: str, api_key, model_hint: str | None = None
                     candidates = [preferred] + [m for m in candidates if m != preferred]
                 continue
             break  # następny klucz
-    raise RuntimeError("Ocena AI nie powiodła się, prawdopodobnie limit darmowego planu Gemini (" + "; ".join(errors[-4:]) + ")")
+    tried = len({e.split(":")[0] for e in errors})
+    raise RuntimeError(
+        f"Ocena AI nie powiodła się, prawdopodobnie limit darmowego planu Gemini "
+        f"(sprawdzono {tried} modeli, kluczy: {len(keys)}; ostatnie: " + "; ".join(errors[-4:]) + ")"
+    )
+
+
+MAX_MODELS_PER_KEY = 10
+
+
+def _quota_hint(r) -> str:
+    """Krótki opis, który limit Gemini się skończył (dzienny, minutowy, brak darmowego planu)."""
+    try:
+        text = r.text
+    except Exception:
+        return ""
+    if "limit: 0" in text:
+        return " brak darmowego limitu"
+    if "PerDay" in text:
+        return " limit dzienny"
+    if "PerMinute" in text:
+        return " limit minutowy"
+    return ""
 
 
 def _try_models(candidates: list[str], body: dict, api_key: str, errors: list[str]) -> dict | None:
-    for model in candidates[:6]:
+    for model in candidates[:MAX_MODELS_PER_KEY]:
         for attempt in range(2):
             try:
                 r = requests.post(GEMINI_URL.format(model=model), params={"key": api_key}, json=body, timeout=25)
@@ -330,7 +360,7 @@ def _try_models(candidates: list[str], body: dict, api_key: str, errors: list[st
                 errors.append(f"{model}: {r.status_code}")
                 break
             if r.status_code == 404 or r.status_code == 429 or r.status_code >= 500:
-                errors.append(f"{model}: {r.status_code}")
+                errors.append(f"{model}: {r.status_code}{_quota_hint(r) if r.status_code == 429 else ''}")
                 time.sleep(0.5)
                 break  # następny model
             try:
