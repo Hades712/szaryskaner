@@ -1,6 +1,6 @@
 # SzarySkaner
 
-Aplikacja zespołu Muminki na kurs „Generatywna sztuczna inteligencja dla Menedżerów”. Sprawdza, dokąd naprawdę prowadzą podejrzane linki, i z pomocą AI (Gemini) ocenia, czy strona docelowa to nielegalne kasyno albo jego promocja. Każdy wynik zatwierdza analityk.
+Aplikacja zespołu SzarySkaner na kurs „Generatywna sztuczna inteligencja dla Menedżerów”. Sprawdza, dokąd naprawdę prowadzą podejrzane linki, i z pomocą AI (Gemini) ocenia, czy strona docelowa to nielegalne kasyno albo jego promocja. Każdy wynik zatwierdza analityk.
 
 ## Tryby pracy
 
