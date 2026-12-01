@@ -43,7 +43,8 @@ html, body, [class*="css"], .stApp, .stMarkdown, button, input, textarea {{ font
   display: flex; align-items: center; gap: 16px; margin-bottom: 18px; box-shadow: 0 6px 18px rgba(27,54,93,.18); }}
 .ss-header h1 {{ color: #fff !important; font-size: 1.7rem; font-weight: 700; margin: 0; padding: 0; line-height: 1.1; }}
 .ss-header p {{ color: #D6DEEA !important; margin: 4px 0 0; font-size: .95rem; }}
-.ss-badge {{ margin-left: auto; color: #D6DEEA; font-size: .8rem; font-style: italic; text-align: right; cursor: default; }}
+.ss-badge {{ margin-left: auto; color: #D6DEEA; font-size: .8rem; font-style: italic; text-align: right; cursor: default; white-space: nowrap; }}
+@media (max-width: 700px) {{ .ss-badge {{ display: none; }} .ss-tiles {{ grid-template-columns: repeat(2, 1fr); }} }}
 .ss-decision {{ background: #fff; border: 1px solid #E3E6EB; border-radius: 12px; padding: 10px 14px; margin-bottom: 8px; }}
 
 .ss-step {{ display: flex; align-items: center; gap: 10px; margin: 8px 0 10px; }}
