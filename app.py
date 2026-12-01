@@ -328,6 +328,6 @@ if st.session_state.get("results"):
         st.warning("To są przykładowe wyniki z trybu demo, a nie prawdziwy skan.")
 
 st.markdown(
-    '<div class="ss-footer">SzarySkaner · zespół Muminki · projekt na kurs „Generatywna sztuczna inteligencja dla Menedżerów” 2026</div>',
+    '<div class="ss-footer">SzarySkaner · projekt na kurs „Generatywna sztuczna inteligencja dla Menedżerów” 2026</div>',
     unsafe_allow_html=True,
 )
