@@ -43,8 +43,8 @@ html, body, [class*="css"], .stApp, .stMarkdown, button, input, textarea {{ font
   display: flex; align-items: center; gap: 16px; margin-bottom: 18px; box-shadow: 0 6px 18px rgba(27,54,93,.18); }}
 .ss-header h1 {{ color: #fff !important; font-size: 1.7rem; font-weight: 700; margin: 0; padding: 0; line-height: 1.1; }}
 .ss-header p {{ color: #D6DEEA !important; margin: 4px 0 0; font-size: .95rem; }}
-.ss-badge {{ margin-left: auto; background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.3);
-  padding: 4px 10px; border-radius: 999px; font-size: .78rem; white-space: nowrap; }}
+.ss-badge {{ margin-left: auto; color: #D6DEEA; font-size: .8rem; font-style: italic; text-align: right; cursor: default; }}
+.ss-decision {{ background: #fff; border: 1px solid #E3E6EB; border-radius: 12px; padding: 10px 14px; margin-bottom: 8px; }}
 
 .ss-step {{ display: flex; align-items: center; gap: 10px; margin: 8px 0 10px; }}
 .ss-step .num {{ width: 28px; height: 28px; border-radius: 50%; background: {NAVY}; color: #fff; display: flex;
@@ -120,7 +120,7 @@ st.markdown(
     <h1>SzarySkaner</h1>
     <p>Sprawdza, dokąd naprawdę prowadzą podejrzane linki, i z pomocą AI ocenia, czy to nielegalne kasyno albo jego promocja.</p>
   </div>
-  <span class="ss-badge">Decyzję podejmuje analityk</span>
+  <span class="ss-badge">AI podpowiada,<br/>decyzję podejmuje analityk</span>
 </div>
 """,
     unsafe_allow_html=True,
@@ -234,6 +234,8 @@ if st.button("Skanuj", type="primary", disabled=not can_scan):
         bar.progress(1.0, text=f"Gotowe: {len(urls)} adresów")
     st.session_state["results"] = [r.as_row() for r in results]
     st.session_state["scanned_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+    for k in [k for k in st.session_state if str(k).startswith("dec_")]:
+        del st.session_state[k]
 
 # ---------- krok 2: wyniki ----------
 if st.session_state.get("results"):
@@ -265,12 +267,15 @@ if st.session_state.get("results"):
     view = df.copy()
     view["wynik"] = view["status"].map(lambda s: icons.get(s, "") + s)
     view = view[["wynik", "adres_startowy", "adres_koncowy", "uzasadnienie", "pewnosc", "czas_s", "decyzja_analityka"]]
-    st.markdown('<div class="ss-note">Zatwierdź albo odrzuć każdy wynik w ostatniej kolumnie. AI tylko podpowiada.</div>', unsafe_allow_html=True)
-    edited = st.data_editor(
+    DECISIONS = ["Do decyzji", "Zatwierdzam", "Odrzucam"]
+    for i in range(len(df)):
+        if f"dec_{i}" in st.session_state:
+            df.loc[i, "decyzja_analityka"] = st.session_state[f"dec_{i}"]
+    view["decyzja_analityka"] = df["decyzja_analityka"].values
+    st.dataframe(
         view,
         use_container_width=True,
         hide_index=True,
-        disabled=["wynik", "adres_startowy", "adres_koncowy", "uzasadnienie", "pewnosc", "czas_s"],
         column_config={
             "wynik": st.column_config.TextColumn("Wynik", width="medium"),
             "adres_startowy": st.column_config.LinkColumn("Adres startowy", width="medium"),
@@ -278,13 +283,29 @@ if st.session_state.get("results"):
             "uzasadnienie": st.column_config.TextColumn("Uzasadnienie AI", width="large"),
             "pewnosc": st.column_config.TextColumn("Pewność", width="small"),
             "czas_s": st.column_config.NumberColumn("Czas [s]", format="%.1f", width="small"),
-            "decyzja_analityka": st.column_config.SelectboxColumn(
-                "Decyzja analityka", options=["Do decyzji", "Zatwierdzam", "Odrzucam"], required=True, width="medium"
-            ),
+            "decyzja_analityka": st.column_config.TextColumn("Decyzja analityka", width="medium"),
         },
-        key="editor",
     )
-    df["decyzja_analityka"] = edited["decyzja_analityka"].values
+
+    st.write("")
+    step(3, "Decyzja analityka")
+    st.markdown(
+        '<div class="ss-note">AI tylko podpowiada. Przy każdym adresie kliknij „Zatwierdzam” albo „Odrzucam”. '
+        "Decyzja trafia do tabeli powyżej i do raportu CSV.</div>",
+        unsafe_allow_html=True,
+    )
+    for i, r in df.iterrows():
+        short = (r["adres_startowy"] or "").replace("https://", "").replace("http://", "").rstrip("/")
+        st.radio(
+            f"**{i + 1}. {short}** · {icons.get(r['status'], '')}{r['status']}",
+            DECISIONS,
+            index=DECISIONS.index(r["decyzja_analityka"]) if r["decyzja_analityka"] in DECISIONS else 0,
+            horizontal=True,
+            key=f"dec_{i}",
+        )
+    for i in range(len(df)):
+        df.loc[i, "decyzja_analityka"] = st.session_state.get(f"dec_{i}", df.loc[i, "decyzja_analityka"])
+    st.session_state["results"] = df.to_dict("records")
 
     with st.expander("Szczegóły: przekierowania i uzasadnienia"):
         for _, r in df.iterrows():
